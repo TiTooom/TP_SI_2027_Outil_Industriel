@@ -1,17 +1,46 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { SIGNALS, rawValue } = require('../src/signals');
+const { SIGNALS, createSignal } = require('../src/signals');
 const { createVector } = require('../src/vector');
 
-test('rawValue stays within the declared range for any time and noise', () => {
+// Générateur pseudo-aléatoire déterministe (mulberry32) pour des tests reproductibles.
+function seeded(seed) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test('signals stay within the declared range and never loop on a short cycle', () => {
   for (const s of SIGNALS) {
-    for (let t = 0; t < 1000; t += 7) {
-      for (const noise of [-1, 0, 1]) {
-        const v = rawValue(s, t, noise);
-        assert.ok(Number.isInteger(v) && v >= s.min && v <= s.max, `${s.address}@${t}: ${v}`);
-      }
+    const signal = createSignal(s, seeded(s.address + 1));
+    const seen = new Set();
+    for (let i = 0; i < 3000; i += 1) {
+      const v = signal.next();
+      assert.ok(Number.isInteger(v) && v >= s.min && v <= s.max, `${s.address}@${i}: ${v}`);
+      seen.add(v);
     }
+    assert.ok(seen.size > 40, `signal ${s.address} takes only ${seen.size} distinct values`);
   }
+});
+
+test('two signals with different seeds do not follow the same curve', () => {
+  const a = createSignal(SIGNALS[0], seeded(1));
+  const b = createSignal(SIGNALS[0], seeded(2));
+  const same = Array.from({ length: 200 }, () => a.next() === b.next()).filter(Boolean).length;
+  assert.ok(same < 100);
+});
+
+test('rare spikes are injected, brief and far from the usual values', () => {
+  const s = SIGNALS[0];
+  const mid = (s.min + s.max) / 2;
+  const signal = createSignal(s, seeded(7));
+  const values = Array.from({ length: 200000 }, () => signal.next());
+  const spikes = values.filter((v) => Math.abs(v - mid) > 0.3 * (s.max - s.min)).length;
+  assert.ok(spikes > 0 && spikes < values.length * 0.01, `spike samples: ${spikes}`);
 });
 
 test('vector serves registers and answers with Modbus exceptions otherwise', () => {

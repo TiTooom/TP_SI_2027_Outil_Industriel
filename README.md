@@ -193,13 +193,15 @@ Le simulateur sert à essayer l'application sans automate. Il répond à l'unit 
 
 | Type | Adresse | Contenu | Écriture |
 |---|---|---|---|
-| `holding` ou `input` | 0 | température (× 0,1 °C) | non : recalculée chaque seconde |
-| `holding` ou `input` | 1 | pression (× 0,01 bar) | non : recalculée chaque seconde |
-| `holding` ou `input` | 2 | débit (× 0,1 m³/h) | non : recalculé chaque seconde |
-| `holding` ou `input` | 3 | niveau (× 0,1 %) | non : recalculé chaque seconde |
+| `holding` ou `input` | 0 | température (× 0,1 °C) | non : recalculée chaque seconde (aléatoire) |
+| `holding` ou `input` | 1 | pression (× 0,01 bar) | non : recalculée chaque seconde (aléatoire) |
+| `holding` ou `input` | 2 | débit (× 0,1 m³/h) | non : recalculé chaque seconde (aléatoire) |
+| `holding` ou `input` | 3 | niveau (× 0,1 %) | non : recalculé chaque seconde (aléatoire) |
 | `holding` | 10 | consigne de température (× 0,1 °C), 250 au départ | oui |
 | `holding` | 11 | consigne de pression (× 0,01 bar), 200 au départ | oui |
 | `coil` | 0 à 3 | sorties tout ou rien, à 0 au départ (le 0 sert de « marche pompe ») | oui |
+
+**Forme des courbes.** Chaque mesure varie de façon irrégulière : une dérive aléatoire qui revient lentement vers la moyenne, deux ondulations lentes dont les phases sont tirées au hasard à chaque démarrage, et un léger bruit. La courbe ne repasse donc jamais par les mêmes valeurs. Rarement (environ un pic toutes les 2 h 30 pour chaque mesure, soit un toutes les 40 min sur les quatre), une **valeur anormale** de 4 à 10 secondes apparaît, proche des bornes de la plage : c'est ce que l'assistant doit signaler (« Y a-t-il des valeurs anormales sur 2 heures ? »).
 
 Les autres adresses de 0 à 15 lisent 0 et sont en lecture seule ; il n'y a pas d'entrée `discrete`. Une écriture refusée renvoie l'exception Modbus 2 (adresse inconnue), comme le ferait un automate.
 
