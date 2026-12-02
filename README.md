@@ -110,6 +110,7 @@ flowchart LR
     API -->|"SQL"| DB[("MariaDB")]
     API -->|"Modbus TCP, port 5020<br/>simulateur (démo)"| SIM["Simulateur"]
     API -->|"Modbus TCP, port 502<br/>vrai automate"| PLC["Automate"]
+    API -->|"HTTP interne<br/>question + données calculées"| LLM["Ollama<br/>assistant IA (optionnel)"]
 ```
 
 ## Quick start
@@ -159,6 +160,9 @@ Le compte administrateur est créé au premier démarrage, avec `ADMIN_USERNAME`
 | Connexion refusée avec le bon mot de passe, journaux backend : `Access denied for user 'api'` | Les mots de passe du `.env` ont changé après la création de la base. MariaDB ne les relit pas quand son volume existe déjà. Remettre les anciens mots de passe, ou repartir de zéro avec `docker compose down -v` puis `docker compose up -d --build` (**efface toutes les données**). |
 | `ADMIN_PASSWORD` modifié mais l'ancien mot de passe est toujours demandé | Le compte admin n'est créé que si aucun compte n'existe. Changer le mot de passe dans « Mon compte », ou repartir de zéro comme ci-dessus. |
 | Port 8080 ou 3000 déjà utilisé | Changer `APP_PORT` ou `API_PORT` dans `.env`, puis `docker compose up -d`. |
+| Onglet *Assistant* : « Téléchargement du modèle… » qui dure | Le modèle (~1 Go) se télécharge au premier lancement. Suivre avec `docker compose logs -f ollama`. Il est ensuite conservé dans le volume `ollama_data`. |
+| Assistant : « indisponible » ou erreur 503 | Le conteneur `ollama` est arrêté, ou le modèle met plus de `ASSISTANT_TIMEOUT_S` à répondre. `docker compose up -d ollama`, ou augmenter le délai dans `.env`. Le reste de l'application n'est pas touché. |
+| Assistant : erreur 429 « busy » | Deux questions sont déjà en cours de traitement. Attendre quelques secondes. |
 | Page blanche juste après le lancement | Le backend démarre encore. Attendre quelques secondes (`docker compose ps`). |
 | L'interface ne montre pas les derniers changements, ou une case se décoche après enregistrement | Le navigateur garde d'anciennes copies des fichiers JavaScript, et mélange anciennes et nouvelles versions. Faire **Ctrl+F5** une fois. Ensuite nginx impose la revalidation (`Cache-Control: no-cache`) : un simple rechargement suffit. |
 
@@ -258,6 +262,42 @@ Les droits sont vérifiés par le serveur, pas seulement par la page.
 ## Réglages
 
 Ports, mots de passe, limites d'export, durée des sessions et modèle de l'assistant (`OLLAMA_MODEL`) se règlent dans `.env`, copié depuis `.env.example`, qui les commente un par un. Les mots de passe n'ont pas de valeur par défaut.
+
+## L'assistant IA : comment il fonctionne
+
+L'onglet *Assistant* est un chatbot qui répond en français sur l'état de l'installation. Il tourne **en local** (conteneur `ollama`, modèle `qwen2.5:1.5b-instruct`) : aucune donnée ne quitte le réseau Docker et aucun compte externe n'est nécessaire.
+
+**Principe : le serveur calcule, le modèle reformule.** Un petit modèle est mauvais en calcul et invente facilement. Il ne reçoit donc jamais les mesures brutes, seulement des résultats déjà calculés par le backend.
+
+```mermaid
+flowchart LR
+    Q["Question de l'opérateur"] --> G{"Garde de périmètre<br/>(règles fixes, sans IA)"}
+    G -->|"hors sujet"| R1["Refus immédiat"]
+    G -->|"dans le sujet"| C["Contexte calculé<br/>par le backend"]
+    C --> L["Ollama<br/>reformule en français"]
+    L --> A["Réponse"]
+```
+
+1. **Garde de périmètre** (`assistantScope.js`). Une liste de mots du domaine (température, alerte, export, automate…) et les noms des variables et automates décident si la question concerne l'installation ou le site. Sinon, le refus est immédiat, sans appeler la base ni le modèle : un modèle ne peut pas être « convaincu » de traiter un autre sujet. Une relance courte (« et hier ? ») hérite du sujet précédent.
+2. **Période** (`assistantContext.js`). La durée est lue dans la question (« 2 heures », « 30 min », « 3 jours », « cette semaine »). Défaut : 24 h, maximum : 7 jours, comme l'API des mesures.
+3. **Calculs** (`assistantAnalytics.js`, `assistantContext.js`). Pour chaque variable active : valeur actuelle avec l'heure, minimum, maximum, moyenne, nombre de mesures invalides. Une valeur est jugée **aberrante** quand elle s'écarte de la médiane de plus de 4 écarts robustes (MAD), méthode que l'anomalie ne fausse pas elle-même. Une série constante sur 30 mesures ou plus est signalée « figée » (capteur peut-être bloqué). L'état en ligne / hors ligne de chaque automate vient du service de relevé. Les variables citées dans la question sont détaillées en premier (25 variables au plus).
+4. **Génération** (`ollamaClient.js`). Ce texte, plus les 6 derniers messages de la conversation, part au modèle avec des consignes strictes : s'appuyer seulement sur les données, citer valeur, unité et heure, signaler d'abord alertes et automates hors ligne, n'inventer aucun seuil, répondre « non » à tout ce qui sort du sujet. La température est basse (0,2) pour restituer plutôt qu'inventer.
+
+**API** (session obligatoire, tous les rôles) :
+
+| Route | Rôle |
+|---|---|
+| `GET /api/assistant/status` | Ollama joignable ? modèle téléchargé ? (affiché par l'onglet) |
+| `POST /api/assistant/chat` | Corps `{ "messages": [{ "role": "user", "content": "..." }] }` : 20 messages et 1 000 caractères par message au plus ; le dernier doit venir de l'utilisateur. Réponse : `{ answer, window_ms, variables, in_scope }` |
+
+**Sécurité et robustesse**
+
+- Lecture seule : l'assistant n'écrit ni mesure ni valeur vers l'automate, et n'a aucun accès à l'écriture Modbus.
+- Aucun port publié pour Ollama : seul le backend l'appelle.
+- Pas plus de 2 questions traitées en même temps (au-delà : 429), car un processeur ne génère qu'une réponse à la fois.
+- Si Ollama ou le modèle est indisponible, l'API répond 503 et seul l'onglet *Assistant* est touché ; le backend ne dépend pas du conteneur `ollama`.
+
+**Limites** : le modèle est petit pour tourner sans carte graphique (réponse en quelques secondes à environ 30 s). Les chiffres viennent du calcul serveur, mais la formulation peut être approximative : toute valeur critique se vérifie sur le tableau de bord. Pour un modèle plus performant (machine avec GPU), changer `OLLAMA_MODEL` dans `.env`.
 
 ## Écarts avec le sujet
 

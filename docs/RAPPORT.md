@@ -89,7 +89,8 @@ Le backend attend que la base soit prête (contrôle de santé « healthy ») av
 | nginx | Serveur web et relais | Le navigateur ne voit qu'une seule adresse, donc pas de problème CORS. nginx retrouve le backend après un redémarrage. |
 | Bootstrap 5.3.3, Chart.js 4.4.7 | Mise en forme et graphiques | Copiés dans le projet : le réseau d'une usine n'a pas forcément accès à Internet. |
 | dotenv | Lecture du fichier `.env` | Les mots de passe ne sont jamais écrits dans le code ni publiés sur GitHub. |
-| Docker Compose | Lancement des quatre services | Une seule commande, le même environnement sur chaque poste. Sous Windows, Docker Desktop passe par WSL2. |
+| Ollama et `qwen2.5:1.5b-instruct` | Assistant d'analyse (onglet *Assistant*) | Moteur libre qui fait tourner un modèle de langage en local, sans carte graphique : aucune donnée ne sort du réseau et aucun abonnement n'est requis. Voir 3.6. |
+| Docker Compose | Lancement des cinq services | Une seule commande, le même environnement sur chaque poste. Sous Windows, Docker Desktop passe par WSL2. |
 | nodemon | Relance automatique pendant le développement | Déclaré pour le développement seulement : il n'est pas dans l'image de production. |
 
 ### 3.5 Écarts avec le sujet
@@ -98,6 +99,26 @@ Deux bibliothèques du sujet ne sont pas utilisées, pour des raisons techniques
 
 - **node-cron est remplacé par `setInterval`.** node-cron planifie à la minute, avec des motifs comme `*/5 * * * *`. Nos fréquences sont en secondes, et elles varient d'une variable à l'autre. Nous créons un minuteur par variable. Quand une variable change, son minuteur est remplacé : aucun redémarrage n'est nécessaire.
 - **export-to-csv est remplacé par un générateur maison.** Cette bibliothèque construit le fichier entier en mémoire. Avec 500 000 lignes, cela aurait saturé le serveur. Notre générateur produit le CSV par blocs, au fur et à mesure de la lecture dans la base.
+
+### 3.6 Fonctionnement de l'assistant IA
+
+L'assistant répond aux questions de l'opérateur (« Y a-t-il des valeurs anormales sur 2 heures ? »). Son principe : **le serveur calcule, le modèle reformule**. Un petit modèle de langage calcule mal et invente facilement ; il ne reçoit donc que des résultats déjà calculés, jamais les mesures brutes.
+
+```mermaid
+flowchart LR
+    Q["Question"] --> G{"Garde de périmètre<br/>règles fixes"}
+    G -->|"hors sujet"| R["Refus immédiat"]
+    G -->|"dans le sujet"| C["Calculs sur la période<br/>stats, anomalies, état des automates"]
+    C --> L["Ollama<br/>reformulation"]
+    L --> A["Réponse"]
+```
+
+1. **Garde de périmètre.** Une liste de mots du domaine et les noms des variables décident si la question concerne l'installation ou le site. Le filtre est déterministe : une question hors sujet est refusée sans appeler le modèle, qui ne peut donc pas être détourné par une formulation habile.
+2. **Période.** Lue dans la question (« 30 min », « 3 jours »), 24 h par défaut, 7 jours au plus.
+3. **Calculs.** Valeur actuelle, minimum, maximum, moyenne, mesures invalides, état en ligne ou hors ligne des automates. Une valeur est **aberrante** quand elle s'écarte de plus de 4 écarts robustes (MAD) de la médiane : contrairement à la moyenne et à l'écart-type, cette référence n'est pas faussée par l'anomalie elle-même. Une série constante sur 30 mesures ou plus est signalée comme « figée ».
+4. **Génération.** Le texte calculé et les 6 derniers messages partent vers Ollama avec des consignes strictes (citer valeur, unité et heure ; signaler d'abord alertes et automates hors ligne ; n'inventer aucun seuil). Température basse (0,2).
+
+**Robustesse et sécurité.** Lecture seule (aucune écriture vers l'automate ni en base). Ollama n'a aucun port publié. Au plus 2 questions simultanées (429 au-delà). Si le modèle est arrêté, l'API répond 503 et seul l'onglet *Assistant* est touché. Les routes sont `GET /api/assistant/status` et `POST /api/assistant/chat`, derrière la session. Les limites de précision sont décrites en 5.3.
 
 ## 4. Modèle relationnel
 
