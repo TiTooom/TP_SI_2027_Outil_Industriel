@@ -17,7 +17,7 @@ let clockOffsetMs = 0;
 export const serverNow = () => Date.now() + clockOffsetMs;
 
 // Pages de l'application (hors login) ; sert aussi à valider le paramètre « next » (pas de redirection ouverte).
-export const KNOWN_PAGES = ['index.html', 'config.html', 'export.html', 'admin.html'];
+export const KNOWN_PAGES = ['index.html', 'config.html', 'export.html', 'assistant.html', 'admin.html'];
 
 // Session expirée ou absente : retour au login en mémorisant la page demandée.
 function redirectToLogin() {
@@ -97,7 +97,10 @@ export const api = {
   createDashboard: (d) => request('/dashboards', { method: 'POST', body: d }),
   updateDashboard: (id, d) => request(`/dashboards/${id}`, { method: 'PUT', body: d }),
   deleteDashboard: (id) => request(`/dashboards/${id}`, { method: 'DELETE' }),
-  measures: (id, { from, to, limit }) => {
+  assistantStatus: () => request('/assistant/status', { timeout: 6000 }),
+  // Délai étendu : un petit modèle sur CPU met de quelques secondes à plus d'une minute à répondre.
+  assistantChat: (messages) => request('/assistant/chat', { method: 'POST', body: { messages }, timeout: 120000 }),
+  measures: (id,{ from, to, limit }) => {
     const qs = new URLSearchParams({ limit: String(limit) });
     if (from) qs.set('from', from);
     if (to) qs.set('to', to);

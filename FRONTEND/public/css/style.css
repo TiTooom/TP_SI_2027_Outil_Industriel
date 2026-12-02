@@ -289,6 +289,25 @@ dialog { box-shadow: 0 12px 40px rgba(0,0,0,.6); max-height: 94vh; overflow-y: a
 /* En mode édition on déplace et règle les cartes : pas d'envoi à l'automate par mégarde. */
 .editing .write-row { display: none; }
 
+/* --- Assistant (chatbot) ----------------------------------------------------- */
+.chat { display: flex; flex-direction: column; }
+.chat-log { display: flex; flex-direction: column; gap: .75rem; padding: 1rem; height: 55vh; min-height: 280px; overflow-y: auto; }
+.chat-msg { max-width: 85%; padding: .6rem .85rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); }
+.chat-msg.user { align-self: flex-end; background: var(--accent); border-color: var(--accent); color: #fff; }
+.chat-msg.error { border-color: var(--ko); }
+.chat-msg.pending { color: var(--muted); font-style: italic; }
+.chat-who { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; opacity: .75; margin-bottom: .15rem; }
+.chat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-suggestions { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0 1rem .75rem; }
+.chat-suggestions[hidden] { display: none; }
+.chat-form { display: flex; gap: .5rem; padding: .75rem 1rem; border-top: 1px solid var(--border); }
+.chat-form .form-control { flex: 1 1 auto; }
+@media (max-width: 700px) {
+  .chat-msg { max-width: 95%; }
+  .chat-form { flex-wrap: wrap; }
+  .chat-form .btn { flex: 1 1 100%; }
+}
+
 /* --- Thème clair ------------------------------------------------------------
    Même noms de variables que le thème sombre : seules les valeurs changent. Placé en dernier pour l'emporter. */
 :root[data-bs-theme="light"] {

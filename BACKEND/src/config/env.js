@@ -55,6 +55,10 @@ const env = Object.freeze({
   exportMaxRows: positiveInt('EXPORT_MAX_ROWS', 500000),
   exportTimeoutS: positiveInt('EXPORT_TIMEOUT_S', 300),
   modbusTimeoutMs: positiveInt('MODBUS_TIMEOUT_MS', 3000),
+  // Assistant IA (Ollama) : service optionnel, son absence n'affecte pas le reste de l'application.
+  ollamaUrl: (process.env.OLLAMA_URL || 'http://ollama:11434').replace(/\/+$/, ''),
+  ollamaModel: process.env.OLLAMA_MODEL || 'qwen2.5:1.5b-instruct',
+  assistantTimeoutS: positiveInt('ASSISTANT_TIMEOUT_S', 90),
   sessionIdleHours: positiveInt('SESSION_IDLE_HOURS', 8),
   sessionMaxHours: positiveInt('SESSION_MAX_HOURS', 24),
   // Amorçage du premier compte admin : le mot de passe n'a volontairement aucun défaut.

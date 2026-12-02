@@ -51,6 +51,9 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD manquant dans .env}
       SESSION_IDLE_HOURS: ${SESSION_IDLE_HOURS:-8}
       SESSION_MAX_HOURS: ${SESSION_MAX_HOURS:-24}
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b-instruct}
+      ASSISTANT_TIMEOUT_S: ${ASSISTANT_TIMEOUT_S:-90}
       TZ: ${TZ:-Europe/Paris}
     depends_on:
       db:
@@ -66,6 +69,31 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    networks: [supervision]
+
+  # Assistant IA local (Ollama). Aucun port publié : seul le backend l'appelle, et aucune donnée ne quitte le réseau Docker.
+  # Au premier démarrage le modèle est téléchargé (~1 Go, connexion Internet requise) puis conservé dans le volume.
+  # Optionnel : s'il est arrêté, seul l'onglet « Assistant » est indisponible (le backend ne dépend pas de lui).
+  ollama:
+    image: ollama/ollama:0.12.6
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        ollama serve &
+        until ollama list >/dev/null 2>&1; do sleep 1; done
+        ollama pull "$${OLLAMA_MODEL}"
+        wait
+    environment:
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b-instruct}
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     networks: [supervision]
 
   frontend:
@@ -97,6 +125,7 @@ services:
 
 volumes:
   db_data:
+  ollama_data:
 
 networks:
   supervision:

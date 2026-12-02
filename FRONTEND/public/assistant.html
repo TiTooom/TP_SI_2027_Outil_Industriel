@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assistant — Supervision Process</title>
+  <link rel="stylesheet" href="vendor/bootstrap/bootstrap.min.css">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/theme-init.js"></script>
+</head>
+<body class="auth-pending">
+  <a class="visually-hidden-focusable" href="#main">Aller au contenu</a>
+  <nav id="app-nav"></nav>
+
+  <main id="main" class="container-xl py-4">
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+      <h1 class="h4 mb-0">Assistant d'analyse</h1>
+      <span class="health-pill" id="ai-status" role="status"><span class="dot" aria-hidden="true"></span><span id="ai-status-text">Vérification…</span></span>
+    </div>
+
+    <section class="panel chat" aria-label="Conversation avec l'assistant">
+      <div class="chat-log" id="chat-log" role="log" aria-live="polite" aria-relevant="additions"></div>
+
+      <div class="chat-suggestions" id="chat-suggestions" role="group" aria-label="Questions suggérées"></div>
+
+      <form class="chat-form" id="chat-form" novalidate>
+        <label class="visually-hidden" for="chat-input">Votre question</label>
+        <input class="form-control" id="chat-input" type="text" maxlength="1000" autocomplete="off"
+               placeholder="Posez une question : valeur actuelle, historique, anomalies…" required>
+        <button class="btn btn-primary" id="chat-send" type="submit">Envoyer</button>
+        <button class="btn btn-outline-secondary" id="chat-clear" type="button">Nouvelle conversation</button>
+      </form>
+    </section>
+
+    <p class="text-secondary small mt-3">
+      L'assistant lit les mesures enregistrées (il ne pilote rien). Les valeurs, minimums, maximums et anomalies sont calculés par le serveur,
+      puis reformulés par un petit modèle de langage local : vérifiez toute valeur critique sur le tableau de bord.
+    </p>
+  </main>
+
+  <script type="module" src="js/assistant.js"></script>
+</body>
+</html>

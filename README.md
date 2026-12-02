@@ -127,8 +127,8 @@ flowchart LR
    ```bash
    docker compose up -d --build
    ```
-   Le premier lancement télécharge les images et prend quelques minutes.
-6. **Vérifier** que les 4 services sont `healthy` ou `Up` :
+   Le premier lancement télécharge les images et prend quelques minutes. L'assistant IA télécharge en plus son modèle (~1 Go) : l'onglet *Assistant* indique « Téléchargement du modèle… » puis « Prêt ».
+6. **Vérifier** que les 5 services (base, backend, simulateur, nginx, assistant IA) sont `healthy` ou `Up` :
    ```bash
    docker compose ps
    ```
@@ -178,6 +178,8 @@ Sous PowerShell, la redirection `<` n'existe pas : utiliser Git Bash. Ne pas lan
 2. **Voir le graphique** : page *Tableau de bord*. Une carte et un graphique par variable, mis à jour seuls. Si un automate ne répond plus, ses cartes le signalent.
 3. **Exporter en CSV** : page *Export*. Choisir la plage de dates et les variables, puis « Télécharger CSV ». Une plage est limitée à 31 jours.
 4. **Envoyer une valeur à l'automate** : dans *Configuration*, cocher « Modifiable depuis le tableau de bord » sur une variable `holding` ou `coil` (ingénieur ou administrateur). Sa carte du tableau de bord affiche alors un champ « Écrire » et un bouton « Envoyer » (ou « Activer » / « Désactiver » pour un `coil`), pour un technicien ou plus. L'application envoie la valeur, la relit aussitôt et indique si l'automate la confirme. Le champ vide rappelle la valeur actuelle ; en mode édition d'un tableau, l'envoi est masqué.
+
+5. **Interroger l'assistant** : onglet *Assistant* (tous les rôles). Poser des questions en français : « Quelle est la température actuelle ? », « Y a-t-il des valeurs anormales sur 2 heures ? », « Résume l'historique de la dernière heure ». Le serveur calcule les valeurs actuelles, min/max/moyenne, valeurs aberrantes (écart à la médiane en unités de MAD), signaux figés et automates hors ligne sur la période demandée (défaut 24 h, maximum 7 jours), puis le modèle `qwen2.5:1.5b-instruct` (Ollama, local, aucune donnée ne sort du réseau Docker) formule la réponse. Il ne fait que lire : il ne peut rien envoyer à l'automate. Sur un PC sans carte graphique, une réponse prend de quelques secondes à environ 30 s ; l'assistant est optionnel, et s'il est arrêté le reste de l'application fonctionne.
 
 **Pourquoi pas `input` ?** Un registre `input` (FC4) ou une entrée `discrete` (FC2) est en lecture seule dans le protocole Modbus : seul l'automate peut en changer la valeur, il refuserait toute écriture. Pour envoyer une valeur, il faut un registre `holding` (FC3) ou un `coil` (FC1). Le formulaire désactive la case pour les deux autres types, et la base refuse la combinaison.
 
@@ -246,7 +248,7 @@ Fiche à suivre pour chaque variable :
 
 | Rôle | Peut faire |
 |---|---|
-| Lecteur (`viewer`) | Voir le tableau de bord et la configuration, exporter en CSV |
+| Lecteur (`viewer`) | Voir le tableau de bord et la configuration, exporter en CSV, interroger l'assistant |
 | Technicien (`technician`) | En plus : activer ou désactiver une variable, changer sa fréquence, envoyer une valeur à l'automate (variables modifiables) |
 | Ingénieur (`engineer`) | En plus : ajouter, modifier, supprimer automates et variables (dont le droit « modifiable »), modifier les tableaux d'équipe |
 | Administrateur (`admin`) | En plus : gérer les comptes et les équipes |
@@ -255,7 +257,7 @@ Les droits sont vérifiés par le serveur, pas seulement par la page.
 
 ## Réglages
 
-Ports, mots de passe, limites d'export et durée des sessions se règlent dans `.env`, copié depuis `.env.example`, qui les commente un par un. Les mots de passe n'ont pas de valeur par défaut.
+Ports, mots de passe, limites d'export, durée des sessions et modèle de l'assistant (`OLLAMA_MODEL`) se règlent dans `.env`, copié depuis `.env.example`, qui les commente un par un. Les mots de passe n'ont pas de valeur par défaut.
 
 ## Écarts avec le sujet
 

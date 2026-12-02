@@ -17,6 +17,7 @@ const LINKS = [
   { href: 'index.html', label: 'Tableau de bord', min: 'viewer' },
   { href: 'config.html', label: 'Configuration', min: 'viewer' },
   { href: 'export.html', label: 'Export', min: 'viewer' },
+  { href: 'assistant.html', label: 'Assistant', min: 'viewer' },
   { href: 'admin.html', label: 'Administration', min: 'admin' },
 ];
 

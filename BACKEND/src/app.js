@@ -10,6 +10,7 @@ const { createAuthRouter } = require('./routes/auth');
 const { createUsersRouter } = require('./routes/users');
 const { createTeamsRouter } = require('./routes/teams');
 const { createDashboardsRouter } = require('./routes/dashboards');
+const { createAssistantRouter } = require('./routes/assistant');
 const { createAuthenticate } = require('./middleware/authenticate');
 const { requireRole, requireRoleByMethod } = require('./middleware/requireRole');
 const { csrfGuard } = require('./middleware/csrf');
@@ -18,15 +19,20 @@ const { createLoginThrottle } = require('./services/loginThrottle');
 // Les dépendances par défaut sont chargées à la demande : les tests injectent des mocks
 // sans ouvrir de pool SQL.
 function defaultDeps() {
+  const plcRepo = require('./repositories/plcRepository');
+  const variableRepo = require('./repositories/variableRepository');
+  const measureRepo = require('./repositories/measureRepository');
+  const poller = require('./jobs/pollerInstance');
   return {
-    plcRepo: require('./repositories/plcRepository'),
-    variableRepo: require('./repositories/variableRepository'),
-    measureRepo: require('./repositories/measureRepository'),
-    poller: require('./jobs/pollerInstance'),
+    plcRepo,
+    variableRepo,
+    measureRepo,
+    poller,
     userRepo: require('./repositories/userRepository'),
     teamRepo: require('./repositories/teamRepository'),
     dashboardRepo: require('./repositories/dashboardRepository'),
     sessionService: require('./services/sessionInstance'),
+    assistantService: require('./services/assistantService').createAssistantService({ plcRepo, variableRepo, measureRepo, poller, env }),
     throttle: createLoginThrottle(),
   };
 }
@@ -69,6 +75,8 @@ function createApp(deps = defaultDeps()) {
   app.use('/api/variables', authenticate,
     requireRoleByMethod({ GET: 'viewer', PATCH: 'technician' }, 'engineer'), createVariablesRouter(deps));
   app.use('/api/export.csv', authenticate, requireRoleByMethod({ GET: 'viewer' }, 'engineer'), createExportRouter(deps));
+  // Lecture seule : l'assistant ne fait que lire les mesures, tout rôle connecté peut l'interroger.
+  app.use('/api/assistant', authenticate, requireRole('viewer'), createAssistantRouter(deps));
   app.use('/api/users', ...admin, createUsersRouter(deps));
   app.use('/api/teams', ...admin, createTeamsRouter(deps));
   app.use('/api/dashboards', authenticate, createDashboardsRouter(deps));

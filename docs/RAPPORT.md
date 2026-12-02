@@ -52,11 +52,12 @@ flowchart LR
     POLL -->|"compte poller<br/>INSERT seulement"| DB
     POLL -->|"Modbus TCP, port 502"| PLC["Vrai automate"]
     POLL -->|"Modbus TCP, port 5020"| SIM["Simulateur<br/>conteneur simulator"]
+    API -->|"question + données calculées"| LLM["Ollama<br/>conteneur ollama"]
 ```
 
 ### 3.2 Rôle de chaque conteneur
 
-Un **conteneur** Docker est une petite boîte isolée qui contient un programme et tout ce dont il a besoin. Le projet en compte quatre, décrits dans un seul fichier, `docker-compose.yml`, à la racine.
+Un **conteneur** Docker est une petite boîte isolée qui contient un programme et tout ce dont il a besoin. Le projet en compte cinq, décrits dans un seul fichier, `docker-compose.yml`, à la racine.
 
 | Conteneur | Image | Rôle | Port |
 |---|---|---|---|
@@ -64,8 +65,9 @@ Un **conteneur** Docker est une petite boîte isolée qui contient un programme 
 | `backend` | Notre `Dockerfile`, base `node:22.21.1-alpine3.22` | API, relevé Modbus, connexion, droits | 3000, publié sur le LAN |
 | `frontend` | `nginx:1.27-alpine` (image standard) | Sert les pages HTML, CSS, JS et transmet `/api` au backend | 8080, publié sur le LAN |
 | `simulator` | Notre `Dockerfile`, base `node:22.21.1-alpine3.22` | Automate Modbus factice : température, pression, débit, niveau | 5020, interne seulement |
+| `ollama` | `ollama/ollama` (image standard) | Fait tourner le modèle de langage `qwen2.5:1.5b-instruct` de l'assistant ; le modèle (~1 Go) est téléchargé au premier démarrage | Aucun : réseau interne |
 
-Le backend attend que la base soit prête (contrôle de santé « healthy ») avant de démarrer. Le simulateur ne bloque pas le backend : si l'automate factice tombe, l'application continue de tourner. Pour brancher un vrai automate, il suffit de changer son adresse dans la configuration.
+Le backend attend que la base soit prête (contrôle de santé « healthy ») avant de démarrer. Le simulateur et l'assistant ne bloquent pas le backend : si l'automate factice ou le modèle tombe, le reste de l'application continue de tourner. Pour brancher un vrai automate, il suffit de changer son adresse dans la configuration.
 
 ### 3.3 Connexion et sécurité
 
@@ -205,12 +207,17 @@ Nous avons fait les choix suivants.
 | J5 | Connexion, quatre rôles, page Administration, équipes, « Mon compte », anti brute-force | Matrice rôles × routes (348 vérifications sur les ports 8080 et 3000), parcours complet dans Chrome |
 | J6 | Tableaux personnels ou d'équipe ; cartes déplacées au glisser-déposer ou avec les boutons ▲ ▼ ; trois tailles | Chrome sans fenêtre : 22 contrôles sur 23 (le 23e signalait les 401 attendus de la page de connexion) |
 | Ajout | Écriture vers l'automate : variables « modifiables » (`holding`, `coil`), envoi par un technicien, relecture de confirmation, journal des envois ; simulateur qui accepte les écritures sur ses consignes | 152 tests unitaires du backend, 4 du simulateur dont un client Modbus réel (FC5, FC6, FC16), 30 contrôles de bout en bout dans Docker, parcours dans Chrome sans fenêtre (envoi, refus de l'automate, rôles) |
+| Ajout | Onglet **Assistant** : chatbot qui répond aux questions de l'opérateur (valeur actuelle, historique, valeurs anormales, automates hors ligne) à partir des mesures ; modèle local, lecture seule | 18 tests unitaires du backend (statistiques, détection de pics, durée lue dans la question, route, panne du modèle) ; questions réelles posées dans Docker (réponse en 15 à 30 s sans carte graphique) |
 
 Les 237 vérifications de bout en bout dans Docker viennent du journal de QA du projet. Le code des tests est dans `BACKEND/tests`.
 
 Voici le tableau de bord temps réel : une carte et un graphique par variable.
 
 ![Tableau de bord temps réel](../ASSETS/dashboard.png)
+
+L'onglet **Assistant** : l'opérateur écrit en français, le serveur calcule les statistiques et les anomalies sur la période demandée, puis le modèle local formule la réponse.
+
+![Assistant d'analyse](../ASSETS/assistant.png)
 
 ### 5.2 Ce qui n'est pas fait
 
@@ -223,6 +230,7 @@ Voici le tableau de bord temps réel : une carte et un graphique par variable.
 - **Pas de HTTPS.** Le site tourne en HTTP sur le réseau local. Le mot de passe et le cookie de session circulent en clair : une personne du réseau qui écoute le trafic peut récupérer une session. Le cookie n'a pas l'attribut `Secure`, sans quoi il ne passerait pas en HTTP.
 - **Verrouillage de compte.** Vingt échecs sur un même nom bloquent ce nom pendant 15 minutes, pour tout le monde. Un tiers du réseau peut donc bloquer le compte administrateur. Le compteur repart à zéro au redémarrage du backend.
 - **Port 3000 publié.** L'API est joignable directement, sans passer par nginx. Toutes les routes exigent une session, mais le port reste exposé. En accès direct, l'en-tête `X-Forwarded-For` peut être falsifié : le compteur par adresse IP devient alors peu fiable, seul le compteur par nom reste efficace.
+- **Assistant approximatif.** Le modèle est petit (1,5 milliard de paramètres) pour tourner sans carte graphique. Les chiffres cités viennent du calcul du serveur, mais le modèle peut mal les interpréter ou ajouter une précision qui n'existe pas : sur la capture, il parle d'un « seuil de sécurité » que l'application ne définit nulle part. Il ne peut rien envoyer à l'automate, et la page invite à vérifier toute valeur critique sur le tableau de bord. Une réponse prend de 15 à 30 secondes.
 - **Ordre des mots 32 bits.** Seul l'ordre ABCD est lu correctement. Un automate qui envoie les mots en CDAB donne des valeurs fausses. Le contournement consiste à lire chaque registre dans une variable `uint16`.
 - **Mesures espacées pendant une panne.** Quand un automate ne répond plus, chaque lecture attend le délai de 3 secondes (`MODBUS_TIMEOUT_MS`). L'état « hors ligne » reste visible.
 - **Écriture sans bornes métier.** Une valeur n'est refusée que si elle sort du type de donnée (par exemple 40 000 pour un `int16` d'échelle 0,1). Il n'y a pas de minimum ni de maximum propre à chaque variable, ni de confirmation avant l'envoi. Le journal des envois est écrit dans les logs du backend, pas en base.
